@@ -15,7 +15,22 @@ Classic web chat (rooms + DMs + presence + files + moderation). Hackathon build.
 
 Yarn 4 only — never `npm`.
 
-### 1.2 First-time setup
+### 1.2 Windows users — read this first
+
+The stack itself runs in Docker, so the OS the containers are on is Linux either way. What's Windows-specific is **how you launch the `.sh` scripts** and how Docker reaches your filesystem.
+
+1. **Install Docker Desktop with the WSL 2 backend** (Settings → General → "Use the WSL 2 based engine"). Docker Desktop for Windows requires Windows 10 22H2 / 11.
+2. **Pick a shell that understands `.sh`:**
+   - **WSL 2 (Ubuntu)** — recommended. `wsl --install -d Ubuntu`, then clone the repo **inside** the WSL filesystem (`/home/<you>/...`, not `/mnt/c/...`) for ~5× faster Docker bind-mount I/O. All subsequent commands run inside the WSL shell exactly like in §1.3.
+   - **Git Bash** (bundled with Git for Windows) — works for `./dev.sh`, `./prod.sh`, `./scripts/gen-certs.sh`. Slower than WSL on volume mounts.
+   - PowerShell / cmd.exe — won't work; the boot scripts are bash. Use `bash ./dev.sh` from inside Git Bash or WSL.
+3. **Line endings.** Make sure the repo was cloned with LF (not CRLF) — Git for Windows defaults to `autocrlf=true` which corrupts shell scripts. Fix once: `git config --global core.autocrlf input`, then re-clone (or `git rm --cached -r . && git reset --hard`).
+4. **OpenSSL for `gen-certs.sh`.** WSL/Ubuntu has it built-in. Git Bash ships OpenSSL too; if it's missing, install it via Chocolatey: `choco install openssl`.
+5. **Free the host ports.** Windows often pre-occupies `5432` (local Postgres install) or `3306`. Use `prod.sh` (which needs 5432/6379) only if those are free, otherwise stick with `dev.sh` where Postgres/Redis stay inside the Docker network.
+
+After that, the recipe in §1.3 + §1.4 + §1.5 is identical. URLs resolve via `localhost` because Docker Desktop forwards published ports to the Windows host transparently.
+
+### 1.3 First-time setup
 
 ```bash
 cd app
@@ -23,7 +38,7 @@ yarn install
 ./scripts/gen-certs.sh        # mints dev CA + per-service mTLS certs
 ```
 
-### 1.3 Boot
+### 1.4 Boot
 
 ```bash
 cd app
@@ -34,7 +49,7 @@ cd app
 
 Stop with `Ctrl-C`. Recovery: `./dev-doctor.sh --clean` if ports get stuck. Both `dev.sh` and `prod.sh` auto-reclaim ports `1025` / `8025` from an orphan `mailpit` container left over from a crashed prior run. `dev.sh` and `prod.sh` share host ports — only one stack can run at a time.
 
-### 1.4 URLs + ports
+### 1.5 URLs + ports
 
 Anything a human can open in a browser:
 
@@ -61,7 +76,7 @@ Non-HTTP ports (services / clients connect here, not browsers):
 
 In `dev.sh`, Postgres and Redis are **not** published to host (compose override resets their port maps) — use `docker exec -it app-postgres-1 psql -U postgres appdb` if you need a shell.
 
-### 1.5 Seed credentials
+### 1.6 Seed credentials
 
 | Email | Password | Role |
 |---|---|---|
@@ -71,7 +86,7 @@ In `dev.sh`, Postgres and Redis are **not** published to host (compose override 
 
 Re-seed: `yarn workspace @app/auth-service seed`.
 
-### 1.6 Run DB migrations (required once after first boot)
+### 1.7 Run DB migrations (required once after first boot)
 
 Rooms and all domain tables are created by Drizzle migrations — they do **not** run automatically on startup.
 
@@ -86,7 +101,7 @@ Re-run any time you pull new migrations (after `db:generate` or a `git pull` tha
 
 ## 2. Walkthrough — try it in 5 minutes
 
-Three flows cover the core product surface. Boot the stack first (§1.3) and open Chrome + a second browser (or incognito) so you get independent cookie jars.
+Three flows cover the core product surface. Boot the stack first (§1.4) and open Chrome + a second browser (or incognito) so you get independent cookie jars.
 
 ### 2.1 Register a fresh user
 
