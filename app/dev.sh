@@ -19,6 +19,22 @@ info() { echo -e "${GREEN}[dev]${NC} $*"; }
 
 command -v docker >/dev/null 2>&1 || { echo "docker not found"; exit 1; }
 
+# Preflight: free ports 1025/8025 if an orphan mailpit container (not part of
+# this compose stack) is holding them. Compose's own container is named
+# `app-mailpit-1`; anything else binding those ports must yield.
+preflight_mailpit() {
+  local orphans
+  orphans=$(docker ps --format '{{.Names}}\t{{.Ports}}' 2>/dev/null \
+    | awk -F'\t' '$2 ~ /:(1025|8025)->/ && $1 != "app-mailpit-1" {print $1}')
+  [ -z "$orphans" ] && return 0
+  for name in $orphans; do
+    info "Stopping orphan container '$name' holding mailpit ports (1025/8025)..."
+    docker stop "$name" >/dev/null
+    docker rm "$name" >/dev/null 2>&1 || true
+  done
+}
+preflight_mailpit
+
 cleanup() {
   info "Stopping..."
   docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" down

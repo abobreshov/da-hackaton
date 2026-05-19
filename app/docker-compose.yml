@@ -48,8 +48,8 @@ services:
 
   auth-service:
     build:
-      context: ./src/auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/auth-service/Dockerfile
     volumes:
       - ./secrets/internal-ca:/certs:ro
     environment:
@@ -87,8 +87,8 @@ services:
 
   backend:
     build:
-      context: ./src/backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/backend/Dockerfile
     volumes:
       - ./secrets/internal-ca:/certs:ro
     environment:
@@ -117,8 +117,8 @@ services:
 
   backend-worker:
     build:
-      context: ./src/backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/backend/Dockerfile
     command: ['yarn', 'start:worker']
     volumes:
       - ./secrets/internal-ca:/certs:ro
@@ -152,8 +152,8 @@ services:
 
   bff:
     build:
-      context: ./src/bff
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/bff/Dockerfile
     volumes:
       - ./secrets/internal-ca:/certs:ro
     environment:
@@ -186,8 +186,8 @@ services:
 
   frontend:
     build:
-      context: ./src/frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/frontend/Dockerfile
     environment:
       BFF_URL: http://bff:3006
     ports:
