@@ -11,7 +11,7 @@ Classic web chat (rooms + DMs + presence + files + moderation). Hackathon build.
 - Docker + Docker Compose (v2)
 - Node **22+**
 - Corepack-enabled Yarn 4.9.1 (`corepack enable && corepack prepare yarn@4.9.1 --activate`)
-- Free host ports: `3006` (BFF), `3007` (frontend), `8025` (Mailpit), `9999` (Dozzle) for `dev.sh`; `5433` + `6380` for `dev-local.sh`
+- Free host ports: `3006` (BFF), `3007` (frontend), `1025` + `8025` (Mailpit SMTP + UI), `9999` (Dozzle) for `dev.sh`; `5432` + `6379` additionally for `prod.sh`; `5433` + `6380` for `dev-local.sh`
 
 Yarn 4 only — never `npm`.
 
@@ -27,12 +27,12 @@ yarn install
 
 ```bash
 cd app
-./dev.sh                      # full Docker stack
-# or
+./dev.sh                      # full Docker stack — hot-reload via Dockerfile.dev
 ./dev-local.sh                # infra in Docker, services on host
+./prod.sh                     # prod-shaped multi-stage builds (no hot-reload, pruned devDeps)
 ```
 
-Stop with `Ctrl-C`. Recovery: `./dev-doctor.sh --clean` if ports get stuck.
+Stop with `Ctrl-C`. Recovery: `./dev-doctor.sh --clean` if ports get stuck. Both `dev.sh` and `prod.sh` auto-reclaim ports `1025` / `8025` from an orphan `mailpit` container left over from a crashed prior run. `dev.sh` and `prod.sh` share host ports — only one stack can run at a time.
 
 ### 1.4 URLs
 
@@ -116,7 +116,7 @@ hackathone/
 │   │   └── packages/contracts/  shared DTOs
 │   ├── e2e-tests/           Playwright + POM
 │   ├── docker-compose.*.yml
-│   └── dev.sh / dev-local.sh / dev-doctor.sh
+│   └── dev.sh / prod.sh / dev-local.sh / dev-doctor.sh
 ├── mng/                     specs, architecture, ADRs
 └── CLAUDE.md                session guidance for Claude Code
 ```
@@ -145,7 +145,8 @@ All scripts live under `app/` (boot scripts) or `app/scripts/` (helpers). Run fr
 
 | Script | Purpose | Common flags |
 |---|---|---|
-| `./dev.sh` | Full Docker stack — auth-service, backend, BFF, frontend, Postgres, Redis, Mailpit, Dozzle. Hot-reload via `src/` bind mounts. `Ctrl-C` tears down. | `--build` (rebuild images), `--no-seed` (skip DB seed) |
+| `./dev.sh` | Full Docker stack — auth-service, backend, BFF, frontend, Postgres, Redis, Mailpit, Dozzle. Hot-reload via `src/` bind mounts. `Ctrl-C` tears down. Auto-reclaims mailpit SMTP/UI ports (1025/8025) from orphan containers. | `--build` (rebuild images), `--no-seed` (skip DB seed) |
+| `./prod.sh` | Prod-shaped Docker stack — multi-stage builds (`yarn workspaces focus --production` prunes devDeps), no hot-reload, `node dist/main` runtime. Uses `docker-compose.yml` only. Same mailpit-port preflight as `dev.sh`. Runs `gen-certs.sh` automatically if `secrets/internal-ca/` missing. | `--no-build` (reuse existing images), `--no-seed` |
 | `./dev-local.sh` | Infra-only Docker (Postgres on `5433`, Redis on `6380`, Mailpit). All 4 services run on host via `yarn start:dev` / `yarn dev`. Logs land in `app/.dev-logs/*.log`. | `--skip-install`, `--skip-seed` |
 | `./dev-doctor.sh` | Diagnose + free stuck dev-stack resources. Only touches processes whose cwd is inside `app/` — safe on a shared machine. | `--clean-services` (SIGTERM our node/nest/vite, keep infra), `--clean` (+ bring infra down), `--force` (SIGKILL), `--ports-only` |
 
@@ -203,6 +204,9 @@ yarn workspace @app/tests test         # Playwright E2E against the live stack
 |---|---|
 | Rooms page shows "Couldn't load rooms" | Migrations not applied — run `yarn workspace @app/backend db:migrate` |
 | `EADDRINUSE` on boot | `cd app && ./dev-doctor.sh --clean` (or `--force` if SIGTERM stalls) |
+| `Bind for 0.0.0.0:1025 failed: port is already allocated` | Orphan `mailpit` container holds the SMTP port. Re-run `./dev.sh` or `./prod.sh` — the preflight stops it automatically; or manually `docker stop mailpit && docker rm mailpit` |
+| BFF/backend container shows `Cannot find module '@willsoto/...'` or `ioredis` | Image baked before deps were added; rebuild with `./dev.sh --build` (compose mounts only `src/`, not `node_modules`) |
+| `prod.sh` build fails on `workspace:* protocol` | Old `docker-compose.yml` build context. Pull latest — contexts now point at workspace root with `dockerfile: src/<svc>/Dockerfile` |
 | Mailpit inbox empty | Check `app/.dev-logs/auth-service.log` for `SMTP_HOST`; confirm Mailpit container up |
 | `TLS_ENABLED=true but cert files are missing` | `cd app && ./scripts/gen-certs.sh` |
 | Playwright redis bleed | Handled — `e2e-tests/global-setup.ts` flushes Redis on each run |
