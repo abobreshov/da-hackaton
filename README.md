@@ -34,14 +34,32 @@ cd app
 
 Stop with `Ctrl-C`. Recovery: `./dev-doctor.sh --clean` if ports get stuck. Both `dev.sh` and `prod.sh` auto-reclaim ports `1025` / `8025` from an orphan `mailpit` container left over from a crashed prior run. `dev.sh` and `prod.sh` share host ports — only one stack can run at a time.
 
-### 1.4 URLs
+### 1.4 URLs + ports
 
-| URL | Purpose |
-|---|---|
-| http://localhost:3007 | Frontend |
-| http://localhost:3006/api/v1 | BFF |
-| http://localhost:8025 | Mailpit — captures outgoing emails |
-| http://localhost:9999 | Dozzle — container logs (`dev.sh` only) |
+Anything a human can open in a browser:
+
+| URL | Purpose | Available in |
+|---|---|---|
+| http://localhost:3007 | Frontend (React + TanStack Router) — main app entry | `dev.sh`, `prod.sh`, `dev-local.sh` |
+| http://localhost:3006/api/v1 | BFF REST surface (cookies, CSRF, login, rooms, messages) | `dev.sh`, `prod.sh`, `dev-local.sh` |
+| http://localhost:3006/auth/* | BFF auth routes (`/auth/login`, `/auth/session`, `/auth/logout`, …) | `dev.sh`, `prod.sh`, `dev-local.sh` |
+| http://localhost:8025 | Mailpit Web UI — view + search captured emails (verification, password-reset, invites) | all three stacks |
+| http://localhost:8025/api/v1/info | Mailpit REST API root (useful for E2E + scripted polling) | all three stacks |
+| http://localhost:9999 | Dozzle — live multi-container log viewer | `dev.sh` only |
+
+Non-HTTP ports (services / clients connect here, not browsers):
+
+| Port | Purpose | Available in |
+|---|---|---|
+| `1025` | Mailpit SMTP listener — auth-service + backend deliver outgoing mail here | all three stacks |
+| `5432` | Postgres (`postgres / postgres / appdb`) — `psql -h localhost -p 5432 -U postgres appdb` | `prod.sh` |
+| `6379` | Redis — `redis-cli -p 6379` | `prod.sh` |
+| `5433` | Postgres (dev-local only, avoids clash with host pg) | `dev-local.sh` |
+| `6380` | Redis (dev-local only) | `dev-local.sh` |
+| `3003` | auth-service HTTP (debug/health) | `dev-local.sh` |
+| `3004` | backend HTTP (debug/health) | `dev-local.sh` |
+
+In `dev.sh`, Postgres and Redis are **not** published to host (compose override resets their port maps) — use `docker exec -it app-postgres-1 psql -U postgres appdb` if you need a shell.
 
 ### 1.5 Seed credentials
 
