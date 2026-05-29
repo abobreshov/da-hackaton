@@ -16,6 +16,10 @@
 # NOT for production. Use a proper PKI (step-ca, Vault, cert-manager, etc.) there.
 set -euo pipefail
 
+# Windows/git-bash: stop MSYS from rewriting "/CN=..." subj strings into
+# "C:/Program Files/Git/CN=...". No-op on Linux/macOS (var is ignored there).
+export MSYS_NO_PATHCONV=1
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/secrets/internal-ca"
 SERVICES=(auth-service backend bff)
