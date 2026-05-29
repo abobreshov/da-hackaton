@@ -94,17 +94,25 @@ export async function seedDemo(connectionString: string): Promise<SeedDemoResult
   const db = drizzle(pool, { schema });
 
   try {
-    // Look up pre-seeded users by email — auth-service seed owns this.
+    // Demo actors must be real rows in the `users` table — they become
+    // rooms.owner_id and messages.author_id, both of which FK → users.id.
+    // NOTE: auth-service seeds admin@example.com into the separate `admins`
+    // table (a distinct admin entity that requires 2FA), NOT into `users`, so
+    // it is NOT a valid actor here. We therefore use the two seeded *users*:
+    //   • `admin` var → user@example.com   (room owner + primary author)
+    //   • `user`  var → user2fa@example.com (second participant / author)
+    // The `admin`/`user` variable names below are kept for diff clarity; they
+    // refer to users-table rows, not the admin login.
     const admin = await db.query.users.findFirst({
-      where: eq(users.email, 'admin@example.com'),
+      where: eq(users.email, 'user@example.com'),
     });
     const user = await db.query.users.findFirst({
-      where: eq(users.email, 'user@example.com'),
+      where: eq(users.email, 'user2fa@example.com'),
     });
 
     if (!admin || !user) {
       throw new Error(
-        'auth-service seed must run first — admin@example.com and user@example.com are required.',
+        'auth-service seed must run first — user@example.com and user2fa@example.com are required in the users table.',
       );
     }
 

@@ -105,7 +105,29 @@ docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T 
 docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T backend      yarn db:migrate
 ```
 
-Symptom of skipped migrations: services log `relation "users" does not exist` (42P01) and the rooms page shows "Couldn't load rooms".
+**Why two separate tracking tables.** auth-service and backend migrate into the
+*same* database (`appdb`) — backend's domain tables (`rooms`, `messages`, …)
+carry foreign keys into auth-service's `users` table, and Postgres foreign keys
+cannot cross databases. Each service therefore records its applied migrations in
+its **own** tracking table (`__drizzle_migrations_auth` / `__drizzle_migrations_backend`,
+set via `migrations.table` in each `drizzle.config.ts`). They must never share
+one: `drizzle-kit migrate` only keeps a single `created_at` high-water mark, so
+if both wrote to the default `drizzle.__drizzle_migrations`, whichever service
+ran first (auth, in `dev.sh`) would stamp a timestamp newer than every migration
+of the other service — and the second `migrate` would conclude it was already
+up to date and silently apply **nothing**.
+
+Symptom of skipped migrations: backend logs `relation "rooms" does not exist`
+(42P01) and the rooms page shows "Couldn't load rooms" (auth tables exist, so
+login/register still work). `db:migrate` alone will **not** recover a DB that
+predates this split (one shared `drizzle.__drizzle_migrations` row blocks the
+second service) — rebuild and reset so each service re-applies into its own
+tracking table:
+
+```bash
+cd app
+./dev.sh --build --reset-db   # --build bakes the drizzle config; --reset-db clears the poisoned tracking table
+```
 
 ---
 
@@ -245,7 +267,8 @@ yarn workspace @app/tests test         # Playwright E2E against the live stack
 
 | Symptom | Fix |
 |---|---|
-| Rooms page shows "Couldn't load rooms" | Migrations not applied — run `yarn workspace @app/backend db:migrate` |
+| Rooms page shows "Couldn't load rooms" / backend logs `relation "rooms" does not exist` (42P01), but login/register work | Backend migrations were skipped (login works because auth tables exist). Recover with `cd app && ./dev.sh --build --reset-db`. Root cause + why a plain `db:migrate` won't fix a pre-split DB: §1.7 |
+| `seed:demo` aborts with "auth-service seed must run first" | The demo seed needs `users`-table rows; it resolves `user@example.com` + `user2fa@example.com` (not `admin@example.com`, which lives in the `admins` table). Run the auth seed first: `yarn workspace @app/auth-service seed`, then `yarn workspace @app/backend seed:demo` |
 | `EADDRINUSE` on boot | `cd app && ./dev-doctor.sh --clean` (or `--force` if SIGTERM stalls) |
 | `Bind for 0.0.0.0:1025 failed: port is already allocated` | Orphan `mailpit` container holds the SMTP port. Re-run `./dev.sh` or `./prod.sh` — the preflight stops it automatically; or manually `docker stop mailpit && docker rm mailpit` |
 | BFF/backend container shows `Cannot find module '@willsoto/...'` or `ioredis` | Image baked before deps were added; rebuild with `./dev.sh --build` (compose mounts only `src/`, not `node_modules`) |
