@@ -188,7 +188,7 @@ All scripts live under `app/` (boot scripts) or `app/scripts/` (helpers). Run fr
 
 | Script | Purpose | Common flags |
 |---|---|---|
-| `./dev.sh` | Full Docker stack — auth-service, backend, BFF, frontend, Postgres, Redis, Mailpit, Dozzle. Hot-reload via `src/` bind mounts. `Ctrl-C` tears down. Auto-reclaims mailpit SMTP/UI ports (1025/8025) from orphan containers. | `--build` (rebuild images), `--no-seed` (skip DB seed) |
+| `./dev.sh` | Full Docker stack — auth-service, backend, BFF, frontend, Postgres, Redis, Mailpit, Dozzle. Hot-reload via `src/` bind mounts. `Ctrl-C` tears down. Auto-reclaims mailpit SMTP/UI ports (1025/8025) from orphan containers. Migrations applied automatically before seed. | `--build` (rebuild images), `--no-seed` (skip DB seed), `--reset-db` (drop Postgres/Redis volumes for a fresh DB — fixes migration-journal mismatch / 42710) |
 | `./prod.sh` | Prod-shaped Docker stack — multi-stage builds (`yarn workspaces focus --production` prunes devDeps), no hot-reload, `node dist/main` runtime. Uses `docker-compose.yml` only. Same mailpit-port preflight as `dev.sh`. Runs `gen-certs.sh` automatically if `secrets/internal-ca/` missing. | `--no-build` (reuse existing images), `--no-seed` |
 | `./dev-local.sh` | Infra-only Docker (Postgres on `5433`, Redis on `6380`, Mailpit). All 4 services run on host via `yarn start:dev` / `yarn dev`. Logs land in `app/.dev-logs/*.log`. | `--skip-install`, `--skip-seed` |
 | `./dev-doctor.sh` | Diagnose + free stuck dev-stack resources. Only touches processes whose cwd is inside `app/` — safe on a shared machine. | `--clean-services` (SIGTERM our node/nest/vite, keep infra), `--clean` (+ bring infra down), `--force` (SIGKILL), `--ports-only` |

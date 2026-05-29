@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # Docker dev: all services in Docker with hot-reload. Only frontend + BFF exposed to host.
-# Usage: ./dev.sh [--no-seed] [--build]
+# Usage: ./dev.sh [--no-seed] [--build] [--reset-db]
+#   --reset-db  drop the Postgres + Redis volumes before starting (fresh DB).
+#               Use after a migration-journal mismatch (42710) or to wipe state.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 NO_SEED=false
 BUILD_FLAG=""
+RESET_DB=false
 
 for arg in "$@"; do
   case $arg in
-    --no-seed) NO_SEED=true ;;
-    --build)   BUILD_FLAG="--build" ;;
+    --no-seed)  NO_SEED=true ;;
+    --build)    BUILD_FLAG="--build" ;;
+    --reset-db) RESET_DB=true ;;
   esac
 done
 
@@ -40,6 +44,11 @@ cleanup() {
   docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" down
 }
 trap cleanup EXIT INT TERM
+
+if [ "$RESET_DB" = true ]; then
+  info "Resetting database — dropping volumes..."
+  docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" down -v
+fi
 
 info "Starting all services in Docker..."
 docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" up -d $BUILD_FLAG
