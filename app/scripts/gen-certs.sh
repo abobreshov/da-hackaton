@@ -16,9 +16,11 @@
 # NOT for production. Use a proper PKI (step-ca, Vault, cert-manager, etc.) there.
 set -euo pipefail
 
-# Windows/git-bash: stop MSYS from rewriting "/CN=..." subj strings into
-# "C:/Program Files/Git/CN=...". No-op on Linux/macOS (var is ignored there).
-export MSYS_NO_PATHCONV=1
+# Windows/git-bash: MSYS mangles the openssl "-subj /CN=..." arg into
+# "C:/Program Files/Git/CN=...". Exclude only args starting with "/CN=" from
+# path conversion — file paths (/c/Users/...) MUST still convert so the native
+# openssl.exe can read/write them. No-op on Linux/macOS (var is ignored there).
+export MSYS2_ARG_CONV_EXCL="/CN="
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/secrets/internal-ca"
