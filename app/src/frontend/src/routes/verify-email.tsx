@@ -27,13 +27,16 @@ export function VerifyEmailPage(): React.ReactElement {
   const [status, setStatus] = useState<Status>('pending');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // Verification consumes the token server-side, so it must fire exactly once.
-  // React StrictMode invokes effects twice in dev; the `cancelled` flag only
-  // guards state updates, not the in-flight request — without this ref the
-  // second mount fires a second verify call that races the first and 502s.
+  // Verification consumes the token server-side, so it must fire exactly once.
+  // React StrictMode invokes effects twice in dev. We do NOT use a per-effect
+  // `cancelled` flag: combined with the single-fire ref it would discard the
+  // sole request's result (first effect fires + its cleanup cancels; second
+  // effect skips firing) and leave the page stuck on "Verifying…". The ref
+  // alone guarantees one fire; the component instance survives the re-invoke,
+  // so the result applies directly.
   const firedForToken = useRef<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
     if (!token) {
       setStatus('error');
       setErrorMessage('Missing verification token.');
@@ -41,10 +44,9 @@ export function VerifyEmailPage(): React.ReactElement {
     }
     if (firedForToken.current === token) return;
     firedForToken.current = token;
-    (async () => {
+    void (async () => {
       try {
         const res = await verifyEmail(token);
-        if (cancelled) return;
         setSession({
           id: res.user.id,
           email: res.user.email,
@@ -55,19 +57,15 @@ export function VerifyEmailPage(): React.ReactElement {
         setStatus('success');
         // Give the user a beat to read the confirmation, then redirect.
         window.setTimeout(() => {
-          if (!cancelled) void navigate({ to: '/dashboard' });
+          void navigate({ to: '/dashboard' });
         }, 1200);
       } catch (err) {
-        if (cancelled) return;
         setStatus('error');
         setErrorMessage(
           err instanceof ApiError ? err.message || 'Verification failed.' : 'Verification failed.',
         );
       }
     })();
-    return () => {
-      cancelled = true;
-    };
   }, [token, navigate, setSession]);
 
   return (
