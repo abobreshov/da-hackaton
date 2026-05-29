@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { verifyEmail } from '@/lib/auth';
 import { useSession } from '@/hooks/useSession';
@@ -26,6 +26,11 @@ export function VerifyEmailPage(): React.ReactElement {
   const { setSession } = useSession();
   const [status, setStatus] = useState<Status>('pending');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Verification consumes the token server-side, so it must fire exactly once.
+  // React StrictMode invokes effects twice in dev; the `cancelled` flag only
+  // guards state updates, not the in-flight request — without this ref the
+  // second mount fires a second verify call that races the first and 502s.
+  const firedForToken = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,6 +39,8 @@ export function VerifyEmailPage(): React.ReactElement {
       setErrorMessage('Missing verification token.');
       return;
     }
+    if (firedForToken.current === token) return;
+    firedForToken.current = token;
     (async () => {
       try {
         const res = await verifyEmail(token);
