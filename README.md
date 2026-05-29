@@ -88,24 +88,21 @@ Re-seed: `yarn workspace @app/auth-service seed`.
 
 ### 1.7 Database migrations
 
-All tables — `users` (auth-service) and the room/message/domain tables (backend) — are created by Drizzle migrations. **`dev.sh` now applies them automatically** before seeding: it generates + applies auth-service migrations (which are not committed) and applies backend's committed migrations. A fresh boot needs no manual step.
+All tables — `users` (auth-service) and the room/message/domain tables (backend) — are created by committed Drizzle migrations under each service's `drizzle/`. **`dev.sh` applies them automatically** before seeding, so a fresh boot needs no manual step. Migrations are only ever *applied* (`db:migrate`); never run `db:generate` against a live DB — it mints a fresh non-deterministic migration that conflicts with the recorded journal (`42710 type already exists`). Run `db:generate` only when you change a schema, and commit the resulting files.
 
 If you run services on the host (`dev-local.sh`) or need to migrate by hand:
 
 ```bash
 cd app
-# auth-service ships no committed migrations — generate from schema, then apply.
-yarn workspace @app/auth-service db:generate
 yarn workspace @app/auth-service db:migrate
-# backend ships .sql migrations under drizzle/ — just apply.
 yarn workspace @app/backend db:migrate
 ```
 
-Inside the Docker stack, run the same via the containers, e.g.:
+Inside the Docker stack, run the same via the containers:
 
 ```bash
-docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T auth-service sh -c "yarn db:generate && yarn db:migrate"
-docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T backend yarn db:migrate
+docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T auth-service yarn db:migrate
+docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T backend      yarn db:migrate
 ```
 
 Symptom of skipped migrations: services log `relation "users" does not exist` (42P01) and the rooms page shows "Couldn't load rooms".

@@ -52,14 +52,13 @@ done
 
 # Apply DB schema before seeding. A fresh pgdata volume has no tables, so the
 # seed (and the services themselves) fail with `relation "users" does not exist`
-# until migrations run.
-#   - auth-service ships NO committed migrations (drizzle/.gitkeep only), so we
-#     generate them from the schema first (non-interactive, no DB needed), then
-#     apply.
-#   - backend ships generated .sql migrations under drizzle/, so just apply.
+# until migrations run. Both services ship committed .sql migrations under
+# drizzle/, so we only ever APPLY them — never `db:generate` at runtime, which
+# would mint a fresh non-deterministic migration that conflicts with the
+# recorded journal (42710 "type already exists").
 info "Applying database migrations..."
 docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec -T auth-service \
-  sh -c "yarn db:generate && yarn db:migrate" || info "auth-service migrate failed (service may still be starting)"
+  yarn db:migrate || info "auth-service migrate failed (service may still be starting)"
 docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec -T backend \
   yarn db:migrate || info "backend migrate failed (service may still be starting)"
 
