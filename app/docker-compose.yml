@@ -60,6 +60,14 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/appdb
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      # auth-service calls backend over TCP (sessions.recordLogin / isRevoked /
+      # touch, plus the account-delete cascade). Without these it defaults to
+      # 127.0.0.1:4004 — which inside this container is auth-service itself, so
+      # the call is refused and silently swallowed (best-effort), leaving
+      # user_sessions empty and the active-sessions page blank. Point it at the
+      # backend container on the internal network.
+      BACKEND_TCP_HOST: backend
+      BACKEND_TCP_PORT: 4004
       JWT_ADMIN_SECRET: dev-admin-secret-min-32-characters-ok
       JWT_CUSTOMER_SECRET: dev-customer-secret-min-32-chars-ok
       JWT_ACCESS_TOKEN_EXPIRATION: 15m

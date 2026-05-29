@@ -13,7 +13,7 @@ import { SessionGuard } from '../../auth/session.guard';
 import { parseSub } from '../../auth/cookie.service';
 
 interface SessionRequest {
-  session?: { sub?: string; type?: string };
+  session?: { sub?: string; type?: string; sid?: string };
 }
 
 function getUserId(req: SessionRequest): number {
@@ -72,12 +72,14 @@ export class SessionsController {
    * `{ sessions: SessionSummary[] }` matching `frontend/src/lib/sessions.ts`.
    * Drops backend-internal fields (`userId`, `revokedAt`) and adds `current`.
    *
-   * `current` is hard-coded to `false` until the BFF embeds the session id in
-   * the session cookie (see `backend/.../sessions.types.ts` — "next slice").
-   * Once `req.session.sid` lands, flip the row whose `id === sid` to `true`.
+   * `current` flags the caller's own row: the session cookie now carries the
+   * `sid` (`user_sessions.id`) bound at login and preserved across refreshes,
+   * so the row whose `id === req.session.sid` is "This device". Cookies minted
+   * before `sid` shipped simply have no current row (back-compat).
    */
   @Get()
   async list(@Req() req: SessionRequest): Promise<{ sessions: SessionSummary[] }> {
+    const currentSid = req.session?.sid;
     const raw = (await this.service.listForUser(getUserId(req))) as
       | { sessions?: BackendSessionRow[] }
       | BackendSessionRow[]
@@ -94,7 +96,7 @@ export class SessionsController {
       ip: r.ip,
       createdAt: isoString(r.createdAt),
       lastSeenAt: isoString(r.lastSeenAt),
-      current: false,
+      current: currentSid != null && r.id === currentSid,
     }));
     return { sessions };
   }

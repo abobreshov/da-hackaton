@@ -77,6 +77,62 @@ describe('SessionsController (BFF)', () => {
       });
     });
 
+    it('flags the row whose id === session.sid as the current device (and only that one)', async () => {
+      // Regression guard for the "This device" badge: the BFF session cookie
+      // now carries the active-sessions `sid`, so the controller must mark the
+      // matching row current — and leave every other row false.
+      const rows = [
+        {
+          id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          userId: 9,
+          userAgent: 'Firefox',
+          ip: '10.0.0.1',
+          createdAt: new Date('2026-05-01T00:00:00Z'),
+          lastSeenAt: new Date('2026-05-03T00:00:00Z'),
+          revokedAt: null,
+        },
+        {
+          id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+          userId: 9,
+          userAgent: 'Chrome',
+          ip: '10.0.0.2',
+          createdAt: new Date('2026-05-01T00:00:00Z'),
+          lastSeenAt: new Date('2026-05-02T00:00:00Z'),
+          revokedAt: null,
+        },
+      ];
+      svc.listForUser.mockResolvedValue({ sessions: rows });
+
+      const req = {
+        session: { sub: 'u:9', type: 'user', sid: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' },
+      } as any;
+      const out = await controller.list(req);
+
+      const current = out.sessions.find((s) => s.id === 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+      const other = out.sessions.find((s) => s.id === 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+      expect(current?.current).toBe(true);
+      expect(other?.current).toBe(false);
+      expect(out.sessions.filter((s) => s.current)).toHaveLength(1);
+    });
+
+    it('marks no row current when the session carries no sid (back-compat cookie)', async () => {
+      const rows = [
+        {
+          id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          userId: 9,
+          userAgent: 'Firefox',
+          ip: '10.0.0.1',
+          createdAt: new Date('2026-05-01T00:00:00Z'),
+          lastSeenAt: new Date('2026-05-03T00:00:00Z'),
+          revokedAt: null,
+        },
+      ];
+      svc.listForUser.mockResolvedValue({ sessions: rows });
+
+      const out = await controller.list(sessionReq(9));
+      expect(out.sessions.every((s) => s.current === false)).toBe(true);
+    });
+
     it('tolerates a bare-array backend response (fallback path)', async () => {
       // Older / direct backend wiring may return SessionRow[] without the
       // {sessions: ...} envelope — controller must normalise either shape.

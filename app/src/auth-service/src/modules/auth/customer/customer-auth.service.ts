@@ -380,6 +380,10 @@ export class CustomerAuthService {
       },
       accessToken,
       refreshToken: newRefreshToken,
+      // Surface the rotated `sid` so the BFF can re-stamp it onto the session
+      // cookie — without this the active-sessions "This device" badge would
+      // vanish on the first transparent refresh (session cookie TTL = 1h).
+      ...(sid ? { sid } : {}),
     };
   }
 
@@ -483,6 +487,9 @@ export class CustomerAuthService {
       },
       accessToken,
       refreshToken,
+      // Expose the active-sessions row id so the BFF can bind it into the
+      // session cookie and render the "This device" badge / per-row revoke.
+      ...(sid ? { sid } : {}),
     };
   }
 }

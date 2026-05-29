@@ -31,6 +31,14 @@ export interface SessionPayload {
   email: string;
   name: string;
   scopes: string[];
+  /**
+   * Active-sessions row id (`user_sessions.id`, a UUID) bound to this browser
+   * at login and preserved across transparent refreshes. Lets the
+   * active-sessions screen flag the caller's own row as "This device" and
+   * scope a per-row revoke. Absent for admin sessions and for cookies minted
+   * before this field shipped (back-compat — the UI just shows no current row).
+   */
+  sid?: string;
   iat?: number;
   exp?: number;
 }

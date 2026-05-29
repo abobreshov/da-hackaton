@@ -70,7 +70,7 @@ export class AuthController {
         ip,
       );
       if (result?.requires2fa) return { requires2fa: true };
-      const { user, refreshToken } = result;
+      const { user, refreshToken, sid } = result;
       this.cookieService.issueAuthCookies(reply, {
         session: {
           sub: makeSub('user', user.id),
@@ -78,6 +78,9 @@ export class AuthController {
           name: user.name,
           type: 'user',
           scopes: user.scopes ?? [],
+          // Bind the active-sessions row id so /api/v1/sessions can mark this
+          // browser's row as the current device.
+          ...(sid ? { sid } : {}),
         },
         refreshToken,
       });

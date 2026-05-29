@@ -48,7 +48,7 @@ export class SessionGuard implements CanActivate {
         req.session = session;
       } else {
         result = await this.authService.refreshUser(refreshToken);
-        const { user, refreshToken: newRefresh } = result;
+        const { user, refreshToken: newRefresh, sid } = result;
         const scopes = user.scopes ?? [];
         const session = {
           sub: makeSub('user', user.id),
@@ -56,6 +56,10 @@ export class SessionGuard implements CanActivate {
           name: user.name,
           type: 'user' as const,
           scopes,
+          // Preserve the active-sessions row id across the transparent refresh
+          // so the "This device" badge / per-row revoke keep working past the
+          // 1h session-cookie TTL. auth-service refresh re-stamps the same sid.
+          ...(sid ? { sid } : {}),
         };
         this.cookieService.setSessionCookie(reply, session);
         this.cookieService.setRefreshCookie(reply, newRefresh);
