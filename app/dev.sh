@@ -50,19 +50,30 @@ until docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.
   sleep 1
 done
 
+# Apply DB schema before seeding. A fresh pgdata volume has no tables, so the
+# seed (and the services themselves) fail with `relation "users" does not exist`
+# until migrations run.
+#   - auth-service ships NO committed migrations (drizzle/.gitkeep only), so we
+#     generate them from the schema first (non-interactive, no DB needed), then
+#     apply.
+#   - backend ships generated .sql migrations under drizzle/, so just apply.
+info "Applying database migrations..."
+docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec -T auth-service \
+  sh -c "yarn db:generate && yarn db:migrate" || info "auth-service migrate failed (service may still be starting)"
+docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec -T backend \
+  yarn db:migrate || info "backend migrate failed (service may still be starting)"
+
 if [ "$NO_SEED" = false ]; then
   info "Seeding database..."
-  docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec auth-service \
-    sh -c "cd /app && yarn seed" 2>/dev/null || \
-  docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec auth-service \
-    sh -c "node /app/scripts/seed.mjs" 2>/dev/null || \
+  docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec -T auth-service \
+    yarn workspace @app/auth-service seed || \
   info "Seed skipped (service may still be starting)"
 fi
 
 if [ "$NO_SEED" = false ]; then
   info "Seeding demo rooms..."
-  docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec backend \
-    sh -c "cd /app && yarn seed:demo" 2>/dev/null || \
+  docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec -T backend \
+    yarn workspace @app/backend seed:demo || \
   info "Demo-room seed skipped (backend may still be starting)"
 fi
 

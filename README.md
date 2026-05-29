@@ -86,16 +86,29 @@ In `dev.sh`, Postgres and Redis are **not** published to host (compose override 
 
 Re-seed: `yarn workspace @app/auth-service seed`.
 
-### 1.7 Run DB migrations (required once after first boot)
+### 1.7 Database migrations
 
-Rooms and all domain tables are created by Drizzle migrations — they do **not** run automatically on startup.
+All tables — `users` (auth-service) and the room/message/domain tables (backend) — are created by Drizzle migrations. **`dev.sh` now applies them automatically** before seeding: it generates + applies auth-service migrations (which are not committed) and applies backend's committed migrations. A fresh boot needs no manual step.
+
+If you run services on the host (`dev-local.sh`) or need to migrate by hand:
 
 ```bash
 cd app
+# auth-service ships no committed migrations — generate from schema, then apply.
+yarn workspace @app/auth-service db:generate
+yarn workspace @app/auth-service db:migrate
+# backend ships .sql migrations under drizzle/ — just apply.
 yarn workspace @app/backend db:migrate
 ```
 
-Re-run any time you pull new migrations (after `db:generate` or a `git pull` that adds migration files).
+Inside the Docker stack, run the same via the containers, e.g.:
+
+```bash
+docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T auth-service sh -c "yarn db:generate && yarn db:migrate"
+docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T backend yarn db:migrate
+```
+
+Symptom of skipped migrations: services log `relation "users" does not exist` (42P01) and the rooms page shows "Couldn't load rooms".
 
 ---
 
