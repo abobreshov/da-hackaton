@@ -65,11 +65,30 @@ done
 # drizzle/, so we only ever APPLY them — never `db:generate` at runtime, which
 # would mint a fresh non-deterministic migration that conflicts with the
 # recorded journal (42710 "type already exists").
+#
+# Containers may still be warming up when we get here (esp. on Windows/WSL2),
+# so a single `exec` can fail with "container restarting" / connection errors.
+# Retry each migrate until it succeeds, and fail LOUDLY if it never does —
+# never silently skip, or the app boots against an empty schema.
+migrate_with_retry() {
+  local svc="$1" tries=0 max=20
+  until docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" \
+      exec -T "$svc" yarn db:migrate; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge "$max" ]; then
+      info "!!! $svc db:migrate FAILED after $max attempts — schema NOT applied."
+      info "!!! Run manually:  docker compose -f docker-compose.dev.yml -f docker-compose.override.yml exec -T $svc yarn db:migrate"
+      return 1
+    fi
+    info "  $svc migrate attempt $tries/$max failed (container warming up?) — retry in 3s..."
+    sleep 3
+  done
+  info "$svc migrations applied."
+}
+
 info "Applying database migrations..."
-docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec -T auth-service \
-  yarn db:migrate || info "auth-service migrate failed (service may still be starting)"
-docker compose -f "$ROOT/docker-compose.dev.yml" -f "$ROOT/docker-compose.override.yml" exec -T backend \
-  yarn db:migrate || info "backend migrate failed (service may still be starting)"
+migrate_with_retry auth-service || true
+migrate_with_retry backend || true
 
 if [ "$NO_SEED" = false ]; then
   info "Seeding database..."
